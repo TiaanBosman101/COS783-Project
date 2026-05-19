@@ -8,6 +8,8 @@ import zipfile
 import re
 from datetime import datetime
 
+from keyword_extraction import searchable_phrases
+
 
 def _md5(filepath):
     # read in chunks so we dont load the whole file into memory at once
@@ -135,5 +137,7 @@ def extract_file(filepath):
             'text_content': None,
             'extraction_error': str(e),
         }
+    if details.get('text_content'):
+        details['keywords'] = searchable_phrases(details['text_content'])
 
     return {**base, **details}

@@ -7,6 +7,7 @@ import json
 from flask import Flask, request, render_template, redirect, url_for
 from werkzeug.utils import secure_filename
 import extractor
+from semantic_search import SemanticSearchEngine
 
 app = Flask(__name__, template_folder='template')
 
@@ -18,6 +19,8 @@ ALLOWED_EXTENSIONS = {'txt', 'pdf', 'docx', 'doc'}
 
 app.config['UPLOAD_FOLDER'] = BASE_UPLOAD_FOLDER
 app.config['EXTRACTION_FOLDER'] = BASE_EXTRACTION_FOLDER
+
+search_engine = SemanticSearchEngine(BASE_EXTRACTION_FOLDER, BASE_UPLOAD_FOLDER)
 
 def allowed_file(filename):
     # checks if extension matches the allowed ones
@@ -51,9 +54,17 @@ def load_groups():
 
 @app.route('/')
 def index():
-    # generate a fresh uuid for the next upload before the page even loads
-    # this way the form already knows where it will post to
-    return render_template('index.html', upload_id=str(uuid.uuid4()), groups=load_groups())
+    query = request.args.get('q', '').strip()
+    scope = request.args.get('scope', '').strip() or None
+    results = search_engine.search(query, upload_id=scope) if query else []
+    return render_template(
+        'index.html',
+        upload_id=str(uuid.uuid4()),
+        groups=load_groups(),
+        query=query,
+        scope=scope or '',
+        results=results,
+    )
 
 @app.route('/uploads/<upload_id>', methods=['POST'])
 def upload_files(upload_id):
@@ -84,6 +95,7 @@ def upload_files(upload_id):
     with open(os.path.join(upload_path, 'meta.json'), 'w') as f:
         json.dump({'name': '', 'files': saved}, f)
 
+    search_engine.invalidate()
     return redirect(url_for('index'))
 
 @app.route('/uploads/<upload_id>/name', methods=['POST'])
