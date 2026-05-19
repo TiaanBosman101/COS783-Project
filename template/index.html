@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Uploads</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; max-width: 500px; margin: 64px auto; padding: 0 24px; color: #111; }
+        h1 { font-size: 0.95rem; font-weight: 600; margin: 0 0 16px; }
+        input[type="file"] { display: block; font-size: 0.85rem; margin-bottom: 12px; }
+        .row { display: flex; gap: 8px; align-items: center; }
+        input[type="text"] { flex: 1; padding: 5px 9px; border: 1px solid #ddd; font-size: 0.85rem; outline: none; }
+        input[type="text"]:focus { border-color: #111; }
+        button { padding: 5px 14px; background: #111; color: #fff; border: none; cursor: pointer; font-size: 0.85rem; white-space: nowrap; }
+        button:hover { background: #333; }
+        hr { border: none; border-top: 1px solid #eee; margin: 32px 0; }
+        .group { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+        .group:first-child { border-top: 1px solid #f0f0f0; }
+        .group-name { font-size: 0.875rem; }
+        .group-name.untitled { color: #aaa; }
+        .group-count { font-size: 0.75rem; color: #aaa; }
+        .no-groups { font-size: 0.85rem; color: #bbb; }
+        details { margin-top: 4px; }
+        details summary { font-size: 0.72rem; color: #bbb; cursor: pointer; list-style: none; }
+        details summary::-webkit-details-marker { display: none; }
+        details[open] summary { color: #888; }
+        .rename-form { display: flex; gap: 6px; margin-top: 6px; }
+        .rename-form input { width: 180px; padding: 4px 8px; border: 1px solid #ddd; font-size: 0.8rem; outline: none; }
+        .rename-form input:focus { border-color: #111; }
+        .rename-form button { padding: 4px 10px; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <h1>Upload files</h1>
+    <form method="POST" action="/uploads/{{ upload_id }}" enctype="multipart/form-data">
+        <input type="file" name="files[]" multiple required>
+        <button type="submit">Upload</button>
+    </form>
+
+    {% if groups %}
+    <hr>
+    <h1>Groups</h1>
+    {% for g in groups %}
+    <div class="group">
+        <div>
+            <span class="group-name {% if not g.name %}untitled{% endif %}">
+                {{ g.name or 'Untitled' }}
+            </span>
+            <details>
+                <summary>rename</summary>
+                <form class="rename-form" method="POST" action="/uploads/{{ g.id }}/name">
+                    <input type="text" name="name" value="{{ g.name }}" placeholder="Group name">
+                    <button type="submit">Save</button>
+                </form>
+            </details>
+        </div>
+        <span class="group-count">{{ g.count }} file{{ 's' if g.count != 1 }}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+</body>
+</html>
