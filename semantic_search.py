@@ -4,9 +4,16 @@ import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
-from keyword_extraction import searchable_phrases
-
 MODEL_NAME = 'all-MiniLM-L6-v2'
+
+
+def load_embedding_model():
+    """Load sentence-transformers model from local cache when possible."""
+    try:
+        return SentenceTransformer(MODEL_NAME, local_files_only=True)
+    except (OSError, ValueError):
+        # First run only: download once from Hugging Face, then cached locally.
+        return SentenceTransformer(MODEL_NAME)
 
 
 class SemanticSearchEngine:
@@ -26,7 +33,7 @@ class SemanticSearchEngine:
     @property
     def model(self):
         if self._model is None:
-            self._model = SentenceTransformer(MODEL_NAME)
+            self._model = load_embedding_model()
         return self._model
 
     def _group_name(self, upload_id):
@@ -60,10 +67,7 @@ class SemanticSearchEngine:
                 if not json_file.endswith('.json'):
                     continue
                 data = self._load_extraction(uid, json_file)
-                text = data.get('text_content') or ''
                 phrases = data.get('keywords')
-                if not phrases and text:
-                    phrases = searchable_phrases(text)
                 if not phrases:
                     continue
 
@@ -97,31 +101,32 @@ class SemanticSearchEngine:
         if upload_id != self._scoped_upload_id or self._index is None:
             self.build(upload_id)
 
-        if not query.strip() or not self._entries or self._index is None:
+        query = query.strip()
+        if not query or not self._entries or self._index is None:
             return []
 
         query_embedding = np.array(self.model.encode([query]), dtype=np.float32)
         faiss.normalize_L2(query_embedding)
 
-        k = min(top_k, len(self._entries))
+        k = min(max(top_k * 3, top_k), len(self._entries))
         scores, indices = self._index.search(query_embedding, k)
 
-        seen = set()
-        results = []
+        by_file = {}
         for score, idx in zip(scores[0], indices[0]):
             if idx < 0 or score < min_score:
                 continue
             entry = self._entries[idx]
             key = (entry['upload_id'], entry['file_name'])
-            if key in seen:
-                continue
-            seen.add(key)
-            results.append({
-                'upload_id': entry['upload_id'],
-                'group_name': entry['group_name'] or 'Untitled',
-                'file_name': entry['file_name'],
-                'file_type': entry['file_type'],
-                'matched_phrase': entry['phrase'],
-                'score': float(score),
-            })
-        return results
+            current = by_file.get(key)
+            if current is None or score > current['score']:
+                by_file[key] = {
+                    'upload_id': entry['upload_id'],
+                    'group_name': entry['group_name'] or 'Untitled',
+                    'file_name': entry['file_name'],
+                    'file_type': entry['file_type'],
+                    'matched_phrase': entry['phrase'],
+                    'score': float(score),
+                }
+
+        results = sorted(by_file.values(), key=lambda r: r['score'], reverse=True)
+        return results[:top_k]

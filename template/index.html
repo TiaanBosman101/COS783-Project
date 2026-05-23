@@ -28,6 +28,11 @@
         .rename-form input { width: 180px; padding: 4px 8px; border: 1px solid #ddd; font-size: 0.8rem; outline: none; }
         .rename-form input:focus { border-color: #111; }
         .rename-form button { padding: 4px 10px; font-size: 0.8rem; }
+        .group-actions { display: flex; gap: 12px; margin-top: 4px; }
+        .group-actions summary { font-size: 0.72rem; color: #bbb; cursor: pointer; list-style: none; }
+        .group-actions summary::-webkit-details-marker { display: none; }
+        .delete-form button { padding: 4px 10px; font-size: 0.8rem; background: #a00; }
+        .delete-form button:hover { background: #c00; }
         .search-form { margin-bottom: 8px; }
         .search-form .row { margin-bottom: 8px; }
         select { flex: 1; padding: 5px 9px; border: 1px solid #ddd; font-size: 0.85rem; background: #fff; }
@@ -38,10 +43,15 @@
         .result-snippet { font-size: 0.8rem; color: #444; margin-top: 6px; line-height: 1.4; }
         .result-score { font-size: 0.72rem; color: #aaa; }
         .no-results { font-size: 0.85rem; color: #bbb; margin-top: 8px; }
+        .helper { font-size: 0.8rem; color: #666; margin-bottom: 10px; }
+        textarea { width: 100%; min-height: 80px; padding: 8px 10px; border: 1px solid #ddd; font-size: 0.85rem; resize: vertical; }
+        textarea:focus { border-color: #111; outline: none; }
+        .lm-answer { white-space: pre-wrap; font-size: 0.82rem; color: #222; line-height: 1.5; padding: 10px; border: 1px solid #eee; background: #fafafa; margin-top: 8px; }
     </style>
 </head>
 <body>
     <h1>Semantic search</h1>
+    <p class="helper">Search over extracted keywords (not stored full text).</p>
     <form class="search-form" method="GET" action="/">
         <div class="row">
             <input type="text" name="q" value="{{ query }}" placeholder="Search by meaning, not exact words..." required>
@@ -74,6 +84,21 @@
     {% endif %}
 
     <hr>
+    <h1>Ask language model</h1>
+    <p class="helper">The LM receives metadata + keywords from semantically pre-filtered documents.</p>
+    <form method="POST" action="/lm/ask">
+        <input type="hidden" name="q" value="{{ query }}">
+        <input type="hidden" name="scope" value="{{ scope }}">
+        <textarea name="lm_question" placeholder="e.g. Which document was edited last? Or: Which matched document talks about USB?" required>{{ lm_question or '' }}</textarea>
+        <div style="margin-top: 8px;">
+            <button type="submit">Ask LM</button>
+        </div>
+    </form>
+    {% if lm_response %}
+    <div class="lm-answer">{{ lm_response }}</div>
+    {% endif %}
+
+    <hr>
     <h1>Upload files</h1>
     <form method="POST" action="/uploads/{{ upload_id }}" enctype="multipart/form-data">
         <input type="file" name="files[]" multiple required>
@@ -89,13 +114,19 @@
             <span class="group-name {% if not g.name %}untitled{% endif %}">
                 {{ g.name or 'Untitled' }}
             </span>
-            <details>
-                <summary>rename</summary>
-                <form class="rename-form" method="POST" action="/uploads/{{ g.id }}/name">
-                    <input type="text" name="name" value="{{ g.name }}" placeholder="Group name">
-                    <button type="submit">Save</button>
+            <div class="group-actions">
+                <details>
+                    <summary>rename</summary>
+                    <form class="rename-form" method="POST" action="/uploads/{{ g.id }}/name">
+                        <input type="text" name="name" value="{{ g.name }}" placeholder="Group name">
+                        <button type="submit">Save</button>
+                    </form>
+                </details>
+                <form class="delete-form" method="POST" action="/uploads/{{ g.id }}/delete"
+                      onsubmit="return confirm('Delete this group and all its files?');">
+                    <button type="submit">Delete</button>
                 </form>
-            </details>
+            </div>
         </div>
         <span class="group-count">{{ g.count }} file{{ 's' if g.count != 1 }}</span>
     </div>

@@ -1,48 +1,54 @@
-# Install Ollama (LLM manager)
+# LM Setup (Ollama)
 
-#### Windows:
+## 1) Install Ollama
+
+### Windows
 ```
 irm https://ollama.com/install.ps1 | iex
 ```
 
-#### Unix (Linux & Mac):
+### Linux / Mac
 ```
 curl -fsSL https://ollama.com/install.sh | sh
 ```
 
-Then download the llama3.2 model
+## 2) Pull a local model
 ```
 ollama pull llama3.2
 ```
 
-Initialize local server
+## 3) Start Ollama server
 ```
 ollama serve
 ```
 
-# Install python dependencies (I updated requirements.txt)
+## 4) Install Python dependencies
 
-### Set dir
-
-#### Windows:
+### Windows
 ```
-.venv/bin/activate
+.venv\Scripts\activate
 ```
 
-#### Unix (Linux & Mac):
-
+### Linux / Mac
 ```
 source .venv/bin/activate
 ```
-### Install dependencies:
+
 ```
 pip install -r requirements.txt
 ```
 
-# There is a demo prepared
+## 5) Use in the app
+Run:
+```
+python app.py
+```
 
-```
-python intent_analyzer.py
-```
+Then in the web UI:
+1. Upload documents
+2. Run semantic search
+3. Ask LM follow-up questions using "Ask language model"
+
+The LM is only given each document's metadata + extracted keywords (not full stored text).
 
 

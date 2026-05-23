@@ -47,7 +47,7 @@ def _extract_pdf(filepath):
         'metadata_modified': _parse_pdf_date(meta.get('modDate')),
         'creator_tool': meta.get('creator') or meta.get('producer') or None,
         'page_count': page_count,
-        'text_content': text.strip() or None,
+        'raw_text': text.strip() or None,
     }
 
 
@@ -80,7 +80,7 @@ def _extract_docx(filepath):
         'metadata_modified': props.modified.isoformat() if props.modified else None,
         'creator_tool': creator_tool or props.author or None,
         'page_count': page_count,
-        'text_content': text or None,
+        'raw_text': text or None,
     }
 
 
@@ -94,7 +94,7 @@ def _extract_txt(filepath):
         'metadata_modified': None,
         'creator_tool': None,
         'page_count': None,
-        'text_content': text.strip() or None,
+        'raw_text': text.strip() or None,
     }
 
 
@@ -126,7 +126,7 @@ def extract_file(filepath):
                 'metadata_modified': None,
                 'creator_tool': None,
                 'page_count': None,
-                'text_content': None,
+                'raw_text': None,
             }
     except Exception as e:
         details = {
@@ -134,10 +134,11 @@ def extract_file(filepath):
             'metadata_modified': None,
             'creator_tool': None,
             'page_count': None,
-            'text_content': None,
+            'raw_text': None,
             'extraction_error': str(e),
         }
-    if details.get('text_content'):
-        details['keywords'] = searchable_phrases(details['text_content'])
+    raw_text = details.pop('raw_text', None) or details.pop('text_content', None)
+    if raw_text:
+        details['keywords'] = searchable_phrases(raw_text)
 
     return {**base, **details}
