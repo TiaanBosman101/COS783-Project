@@ -8,6 +8,8 @@ import zipfile
 import re
 from datetime import datetime
 
+from keyword_extraction import searchable_phrases
+
 
 def _md5(filepath):
     # read in chunks so we dont load the whole file into memory at once
@@ -45,7 +47,7 @@ def _extract_pdf(filepath):
         'metadata_modified': _parse_pdf_date(meta.get('modDate')),
         'creator_tool': meta.get('creator') or meta.get('producer') or None,
         'page_count': page_count,
-        'text_content': text.strip() or None,
+        'raw_text': text.strip() or None,
     }
 
 
@@ -78,7 +80,7 @@ def _extract_docx(filepath):
         'metadata_modified': props.modified.isoformat() if props.modified else None,
         'creator_tool': creator_tool or props.author or None,
         'page_count': page_count,
-        'text_content': text or None,
+        'raw_text': text or None,
     }
 
 
@@ -92,7 +94,7 @@ def _extract_txt(filepath):
         'metadata_modified': None,
         'creator_tool': None,
         'page_count': None,
-        'text_content': text.strip() or None,
+        'raw_text': text.strip() or None,
     }
 
 
@@ -124,7 +126,7 @@ def extract_file(filepath):
                 'metadata_modified': None,
                 'creator_tool': None,
                 'page_count': None,
-                'text_content': None,
+                'raw_text': None,
             }
     except Exception as e:
         details = {
@@ -132,8 +134,11 @@ def extract_file(filepath):
             'metadata_modified': None,
             'creator_tool': None,
             'page_count': None,
-            'text_content': None,
+            'raw_text': None,
             'extraction_error': str(e),
         }
+    raw_text = details.pop('raw_text', None) or details.pop('text_content', None)
+    if raw_text:
+        details['keywords'] = searchable_phrases(raw_text)
 
     return {**base, **details}

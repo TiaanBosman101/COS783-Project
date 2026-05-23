@@ -7,6 +7,9 @@ import json
 from flask import Flask, request, render_template, redirect, url_for
 from werkzeug.utils import secure_filename
 import extractor
+from document_repository import DocumentRepository
+from lm_assistant import DocumentLMAssistant, is_metadata_query
+from semantic_search import SemanticSearchEngine
 
 app = Flask(__name__, template_folder='template')
 
@@ -18,6 +21,26 @@ ALLOWED_EXTENSIONS = {'txt', 'pdf', 'docx', 'doc'}
 
 app.config['UPLOAD_FOLDER'] = BASE_UPLOAD_FOLDER
 app.config['EXTRACTION_FOLDER'] = BASE_EXTRACTION_FOLDER
+
+search_engine = SemanticSearchEngine(BASE_EXTRACTION_FOLDER, BASE_UPLOAD_FOLDER)
+doc_repo = DocumentRepository(BASE_EXTRACTION_FOLDER, BASE_UPLOAD_FOLDER)
+lm_assistant = DocumentLMAssistant()
+
+# Cleanup/migrate legacy extraction files once at startup.
+doc_repo.scrub_text_content()
+
+
+def render_home(query='', scope='', results=None, lm_question='', lm_response=''):
+    return render_template(
+        'index.html',
+        upload_id=str(uuid.uuid4()),
+        groups=load_groups(),
+        query=query,
+        scope=scope or '',
+        results=results or [],
+        lm_question=lm_question,
+        lm_response=lm_response,
+    )
 
 def allowed_file(filename):
     # checks if extension matches the allowed ones
@@ -51,9 +74,10 @@ def load_groups():
 
 @app.route('/')
 def index():
-    # generate a fresh uuid for the next upload before the page even loads
-    # this way the form already knows where it will post to
-    return render_template('index.html', upload_id=str(uuid.uuid4()), groups=load_groups())
+    query = request.args.get('q', '').strip()
+    scope = request.args.get('scope', '').strip() or None
+    results = search_engine.search(query, upload_id=scope) if query else []
+    return render_home(query=query, scope=scope, results=results)
 
 @app.route('/uploads/<upload_id>', methods=['POST'])
 def upload_files(upload_id):
@@ -81,9 +105,11 @@ def upload_files(upload_id):
                 json.dump(result, f, indent=2, ensure_ascii=False)
 
     # meta.json tracks the group name and which files belong to it
-    with open(os.path.join(upload_path, 'meta.json'), 'w') as f:
+    with open(os.path.join(upload_path, 'meta.json'), 'w', encoding='utf-8') as f:
         json.dump({'name': '', 'files': saved}, f)
 
+    search_engine.invalidate()
+    doc_repo.scrub_text_content()
     return redirect(url_for('index'))
 
 @app.route('/uploads/<upload_id>/name', methods=['POST'])
@@ -92,12 +118,57 @@ def set_name(upload_id):
     meta_path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id, 'meta.json')
     if not os.path.exists(meta_path):
         return redirect(url_for('index'))
-    with open(meta_path) as f:
+    with open(meta_path, encoding='utf-8') as f:
         meta = json.load(f)
     meta['name'] = request.form.get('name', '').strip()
-    with open(meta_path, 'w') as f:
+    with open(meta_path, 'w', encoding='utf-8') as f:
         json.dump(meta, f)
     return redirect(url_for('index'))
+
+
+@app.route('/uploads/<upload_id>/delete', methods=['POST'])
+def delete_group(upload_id):
+    meta_path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id, 'meta.json')
+    if os.path.exists(meta_path):
+        doc_repo.delete_group(upload_id)
+        search_engine.invalidate()
+    return redirect(url_for('index'))
+
+
+@app.route('/lm/ask', methods=['POST'])
+def ask_lm():
+    question = request.form.get('lm_question', '').strip()
+    query = request.form.get('q', '').strip()
+    scope = request.form.get('scope', '').strip() or None
+
+    metadata_query = is_metadata_query(question)
+    retrieval_query = query if query else (question if not metadata_query else '')
+    results = (
+        search_engine.search(retrieval_query, upload_id=scope, top_k=8, min_score=0.18)
+        if retrieval_query else []
+    )
+    documents = doc_repo.load_documents(upload_id=scope)
+
+    if results and not metadata_query:
+        selected_keys = {(r['upload_id'], r['file_name']) for r in results}
+        documents = [
+            d for d in documents
+            if (d['upload_id'], d['file_name']) in selected_keys
+        ]
+
+    lm_response = lm_assistant.ask(
+        question=question,
+        documents=documents,
+        search_query=retrieval_query,
+        search_results=results,
+    )
+    return render_home(
+        query=query,
+        scope=scope,
+        results=results,
+        lm_question=question,
+        lm_response=lm_response,
+    )
 
 if __name__ == '__main__':
     app.run(debug=True)
